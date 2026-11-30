@@ -268,6 +268,8 @@ class ComfyJob:
             maximum = float(message_data.get("max") or 0.01)
             value = int(message_data.get("value", 0) * 100 / maximum)
             self.set_progress(value)
+        elif message_type == "render_stage":
+            self.set_progress(self.progress_value, message_data.get("message", ""))
         elif message_type == "executing":
             node_name = message_data.get("node")
             if node_name:
