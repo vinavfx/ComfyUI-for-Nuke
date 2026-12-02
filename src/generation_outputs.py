@@ -36,6 +36,7 @@ def prepare_output_path(run_node, settings, update=True, data=None):
     settings.pop("output_format", None)
     settings.pop("output_start_frame", None)
     settings.pop("fallback_to_output", None)
+    settings.pop("transfer_inputs", None)
     output_data = (data or {}).get(output_node.name(), {})
     inputs = output_data.get("inputs", {})
     format_knob = output_node.knob("format_")
@@ -57,6 +58,7 @@ def prepare_output_path(run_node, settings, update=True, data=None):
             settings["fallback_to_output"] = inputs.get(
                 "fallback_to_output", fallback_knob.value() if fallback_knob else False
             )
+            use_transfer_output(data, output_node.name(), knob_name, settings)
             start_frame_knob = output_node.knob("start_frame_")
             start_frame = inputs.get(
                 "start_frame", start_frame_knob.value() if start_frame_knob else None
@@ -87,6 +89,21 @@ def prepare_output_path(run_node, settings, update=True, data=None):
         data[output_node.name()]["inputs"]["filename_prefix"] = new_prefix
     settings["filename_prefix"] = new_prefix
     return new_prefix
+
+
+def use_transfer_output(data, node_name, knob_name, settings):
+    if not settings.get("HTTP_TRANSFER") or node_name not in (data or {}):
+        return
+    if settings["output_format"].lower() == "obj":
+        return
+    filepath = settings["output_filepath"].strip().strip('"').replace("\\", "/")
+    settings["fallback_to_output"] = True
+    settings["transfer_inputs"] = {
+        node_name: {
+            knob_name: "/".join(filepath.split("/")[-2:]),
+            "fallback_to_output": True,
+        }
+    }
 
 
 def is_relative_mesh_path(filepath, settings):

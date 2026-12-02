@@ -3,6 +3,7 @@
 # OFFICE --------> Senior VFX Compositor, Software Developer
 # WEBSITE -------> https://vinavfx.com
 # -----------------------------------------------------------
+import copy
 import os
 from time import time
 
@@ -100,10 +101,13 @@ class SubmissionJob(ComfyJob):
             "run_node": self.run_node.fullName(),
             "settings": dict(self.settings),
         }
+        prompt = copy.deepcopy(self.data)
+        for node_name, inputs in self.settings.get("transfer_inputs", {}).items():
+            prompt[node_name]["inputs"].update(inputs)
         return {
             "client_id": self.client_id,
             "number": calculate_queue_priority(self.settings, user),
-            "prompt": self.data,
+            "prompt": prompt,
             "extra_data": {"comfyui2nuke": recovery_data},
         }
 

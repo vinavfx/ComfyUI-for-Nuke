@@ -60,6 +60,8 @@ def get_recovery_settings(job, run_node):
                     "filename_prefix" if key == "filename_prefix" else "output_filepath"
                 )
                 settings[setting_key] = inputs[key]
+                if setting_key == "output_filepath" and settings.get("transfer_inputs"):
+                    settings[setting_key] = recovery_data["settings"][setting_key]
                 return settings
 
     return settings
