@@ -276,7 +276,8 @@ class ComfyJob:
             if node_name:
                 self.set_progress(0, node_name)
             else:
-                self.close_progress()
+                if not self.settings.get("HTTP_TRANSFER"):
+                    self.close_progress()
                 self.finished.set()
         elif message_type == "execution_error":
             self.execution_error = self.format_execution_error(message_data)
@@ -377,18 +378,35 @@ class ComfyJob:
             check_count = 0
             self.update_queue_state()
 
-        self.close_progress()
         if self.websocket:
             self.websocket.close()
 
         self.cleanup()
         if self.cancelled:
+            self.close_progress()
             return
 
         if self.settings.get("HTTP_TRANSFER") and not self.execution_error:
-            self.execution_error = download_outputs(self.prompt_id, self.settings)
+            error = download_outputs(
+                self.prompt_id, self.settings, self.report_download
+            )
+            if self.cancel_requested.is_set():
+                self.cancelled = True
+                execute_in_main_thread(
+                    inference_unregister, (self.run_node, self.settings)
+                )
+                return
+            self.execution_error = error
 
+        self.close_progress()
         execute_in_main_thread(self.finish_on_main_thread)
+
+    def report_download(self, filename, progress):
+        if self.cancel_requested.is_set():
+            return False
+        message = "Downloading from ComfyUI: " + filename
+        self.set_progress(progress, message, include_ip=False)
+        return True
 
     def finish_on_main_thread(self):
         self.close_progress()

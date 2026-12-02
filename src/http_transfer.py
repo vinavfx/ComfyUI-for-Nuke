@@ -41,26 +41,33 @@ def download_file(subfolder, filename, settings):
     os.replace(temporary, destination)
 
 
-def run_transfers(title, items, transfer):
+def run_transfers(items, transfer, report):
+    with ThreadPoolExecutor(max_workers=TRANSFER_WORKERS) as executor:
+        futures = {executor.submit(transfer, *item): item for item in items}
+        for index, future in enumerate(as_completed(futures), start=1):
+            future.result()
+            filename = os.path.basename(futures[future][1])
+            if not report(filename, int(index * 100 / len(items))):
+                for pending in futures:
+                    pending.cancel()
+                raise RuntimeError("Transfer cancelled")
+
+
+def task_report(title):
     task = nuke.ProgressTask(title) if nuke.GUI else None
-    try:
-        with ThreadPoolExecutor(max_workers=TRANSFER_WORKERS) as executor:
-            futures = {executor.submit(transfer, *item): item for item in items}
-            for index, future in enumerate(as_completed(futures), start=1):
-                future.result()
-                message = "{}: {}".format(title, os.path.basename(futures[future][1]))
-                progress = int(index * 100 / len(items))
-                if task is None:
-                    print("{} : {}%".format(message, progress))
-                    continue
-                if task.isCancelled():
-                    for pending in futures:
-                        pending.cancel()
-                    raise RuntimeError(title + " cancelled")
-                task.setMessage(message)
-                task.setProgress(progress)
-    finally:
-        del task
+
+    def report(filename, progress):
+        message = "{}: {}".format(title, filename)
+        if task is None:
+            print("{} : {}%".format(message, progress))
+            return True
+        if task.isCancelled():
+            return False
+        task.setMessage(message)
+        task.setProgress(progress)
+        return True
+
+    return report
 
 
 def upload_directory(directory, subfolder, settings):
@@ -68,7 +75,7 @@ def upload_directory(directory, subfolder, settings):
         (subfolder, os.path.join(directory, name), settings)
         for name in sorted(os.listdir(directory))
     ]
-    run_transfers("Uploading to ComfyUI", items, upload_file)
+    run_transfers(items, upload_file, task_report("Uploading to ComfyUI"))
 
 
 def get_history_files(prompt_id, settings):
@@ -98,7 +105,7 @@ def get_mesh_files(settings):
     return [(subfolder, name + extension) for extension in (".obj", ".mtl", ".png")]
 
 
-def download_outputs(prompt_id, settings):
+def download_outputs(prompt_id, settings, report):
     if not prompt_id:
         return "The ComfyUI prompt id is unknown; outputs cannot be downloaded."
 
@@ -110,7 +117,7 @@ def download_outputs(prompt_id, settings):
         return ""
 
     try:
-        run_transfers("Downloading from ComfyUI", items, download_file)
+        run_transfers(items, download_file, report)
     except Exception as error:
         return "Error downloading ComfyUI outputs: {}".format(error)
     return ""
