@@ -7,7 +7,8 @@ import os
 import nuke  # type: ignore
 import shutil
 
-from .common import get_settings
+from .common import apply_transfer_mode, get_settings
+from .http_transfer import upload_file
 
 
 def import_media():
@@ -27,7 +28,19 @@ def import_media():
     if not list_knob:
         return
 
-    shutil.copy(filepath, input_dir)
+    copied = False
+    for url in settings["URL"]:
+        server_settings = {"URL": [url]}
+        apply_transfer_mode(server_settings)
+        if not server_settings["HTTP_TRANSFER"]:
+            if input_dir and not copied:
+                shutil.copy(filepath, input_dir)
+                copied = True
+            continue
+        try:
+            upload_file("", filepath, server_settings)
+        except Exception as error:
+            nuke.message("Error uploading to {}: {}".format(url, error))
 
     filename = os.path.basename(filepath)
     updated_options = list_knob.values()

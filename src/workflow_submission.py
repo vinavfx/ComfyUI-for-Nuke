@@ -141,19 +141,19 @@ class SubmissionJob(ComfyJob):
         settings["pre_inference_time"] = time()
         settings["inference_time"] = time()
 
+        self.set_progress(0, "Scanning ComfyUI servers...", False)
+        if not resolve_submission_target(settings):
+            message = "No ComfyUI server available!"
+            self.close_progress()
+            self.notify_submission_result(run_node=self.run_node, error=message)
+            return
+
         if not settings["INPUT_DIRECTORY"] or not settings["OUTPUT_DIRECTORY"]:
             message = (
                 "INPUT_DIRECTORY or OUTPUT_DIRECTORY environment variables are not set!"
             )
             self.close_progress()
             self.show_error(message)
-            self.notify_submission_result(run_node=self.run_node, error=message)
-            return
-
-        self.set_progress(0, "Scanning ComfyUI servers...", False)
-        if not resolve_submission_target(settings):
-            message = "No ComfyUI server available!"
-            self.close_progress()
             self.notify_submission_result(run_node=self.run_node, error=message)
             return
 

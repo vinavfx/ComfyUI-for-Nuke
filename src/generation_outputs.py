@@ -15,11 +15,11 @@ from ..nuke_util.colors import get_tile_color_hsv, set_tile_color_hsv
 from ..nuke_util.graph import get_output_connections
 from ..nuke_util.media_names import get_sequence_stem
 from ..nuke_util.paths import get_project_path
-from ..nuke_util.pyside import QtCore
 from ..nuke_util.selection import get_selected_node
 from .nodes import get_frame_range, get_input
 from .common import (
     show_message,
+    get_project_directory,
     decode_compressed_json,
     encode_compressed_json,
 )
@@ -283,14 +283,7 @@ def get_collection_directory(settings):
     collect_directory = settings.get("COLLECT_DIRECTORY", "inferences").strip()
     if not collect_directory:
         return
-    project_path = get_project_path()
-    base_directory = (
-        os.path.dirname(project_path)
-        if project_path
-        else QtCore.QStandardPaths.writableLocation(
-            QtCore.QStandardPaths.DesktopLocation
-        )
-    )
+    base_directory = get_project_directory()
     return os.path.abspath(os.path.join(base_directory, collect_directory))
 
 

@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import nuke  # type: ignore
 
 from .connection import GET, POST, get_hostname_from_url
-from .common import show_message, get_settings
+from .common import show_message, get_settings, apply_transfer_mode
 from ..nuke_util.paths import get_project_name
 
 blocked_urls = []
@@ -134,6 +134,7 @@ def calculate_queue_priority(settings, new_user):
 def resolve_submission_target(settings, timeout=None):
     if prevalidated_url is not None:
         settings["URL"] = [prevalidated_url]
+        apply_transfer_mode(settings)
         return settings
 
     timeout = default_timeout if timeout is None else timeout
@@ -154,6 +155,7 @@ def resolve_submission_target(settings, timeout=None):
     if not GET("system_stats", settings, timeout=timeout):
         return
 
+    apply_transfer_mode(settings)
     return settings
 
 

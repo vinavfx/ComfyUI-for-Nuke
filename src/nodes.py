@@ -21,6 +21,7 @@ from .common import (
     decode_compressed_json,
     encode_compressed_json,
 )
+from .http_transfer import upload_directory
 
 states = {}
 
@@ -229,10 +230,15 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
     ):
         sequence_dir = prev_state.get("sequence_dir", "none")
         filepath = prev_state.get("filepath", "none")
+        same_input = os.path.normpath(os.path.dirname(sequence_dir)) == (
+            os.path.normpath(settings["INPUT_DIRECTORY"])
+        )
         if (
-            os.path.isdir(sequence_dir)
+            same_input
+            and os.path.isdir(sequence_dir)
             and os.listdir(sequence_dir)
             and prev_state.get("format") == "exr"
+            and upload_if_needed(sequence_dir, prev_state, settings)
         ):
             load_image_data["inputs"]["filepath"] = filepath
             load_image_data["inputs"]["id"] = prev_state.get("state_id", 0)
@@ -249,7 +255,7 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
     )
 
     sequence_dir = os.path.join(settings["INPUT_DIRECTORY"], dirname)
-    filepath = sequence_dir
+    filepath = dirname if settings.get("HTTP_TRANSFER") else sequence_dir
 
     if os.path.isdir(sequence_dir):
         shutil.rmtree(sequence_dir)
@@ -300,8 +306,11 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
 
     clean()
 
-    state_id = random.randrange(1, 9999)
     current_state["sequence_dir"] = sequence_dir
+    if not upload_if_needed(sequence_dir, current_state, settings):
+        return {}, False, True
+
+    state_id = random.randrange(1, 9999)
     current_state["filepath"] = filepath
     current_state["format"] = "exr"
     current_state["state_id"] = state_id
@@ -313,6 +322,24 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
     load_image_data["inputs"]["id"] = state_id
 
     return load_image_data, True, False
+
+
+def upload_if_needed(sequence_dir, state, settings):
+    if not settings.get("HTTP_TRANSFER"):
+        return True
+
+    url = settings["URL"][0]
+    if state.get("uploaded_url") == url:
+        return True
+
+    try:
+        upload_directory(sequence_dir, os.path.basename(sequence_dir), settings)
+    except Exception as error:
+        show_message("Error uploading to ComfyUI: {}".format(error))
+        return False
+
+    state["uploaded_url"] = url
+    return True
 
 
 def get_connected_comfyui_nodes(root_node, visited=None, ignore_nodes=[]):

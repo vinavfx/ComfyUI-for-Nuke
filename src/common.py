@@ -12,12 +12,16 @@ import base64
 from ..settings import (
     COLLECT_DIRECTORY,
     DISPLAY_META_IN_READ_NODE,
+    HTTP_TRANSFER_URLS,
     INPUT_DIRECTORY,
     OUTPUT_DIRECTORY,
+    TRANSFER_DIRECTORY,
     UPDATE_MENU_AT_START,
     URL,
 )
 from ..nuke_util.graph import get_upstream_nodes
+from ..nuke_util.paths import get_project_path
+from ..nuke_util.pyside import QtCore
 from ..nuke_util.python_util import read_json_file, write_json_file
 import threading
 from time import monotonic, sleep
@@ -346,12 +350,35 @@ def normalize_urls(url, protocol=True):
     return result
 
 
+def get_project_directory():
+    project_path = get_project_path()
+    if project_path:
+        return os.path.dirname(project_path)
+    return QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.DesktopLocation)
+
+
+def apply_transfer_mode(settings):
+    url = normalize_urls(settings["URL"][:1])
+    transfer = bool(url) and url[0] in normalize_urls(HTTP_TRANSFER_URLS)
+    settings["HTTP_TRANSFER"] = transfer
+    if not transfer:
+        settings["INPUT_DIRECTORY"] = INPUT_DIRECTORY
+        settings["OUTPUT_DIRECTORY"] = OUTPUT_DIRECTORY
+        return
+
+    directory = os.path.join(get_project_directory(), TRANSFER_DIRECTORY)
+    directory = os.path.abspath(directory)
+    settings["INPUT_DIRECTORY"] = os.path.join(directory, "input")
+    settings["OUTPUT_DIRECTORY"] = os.path.join(directory, "output")
+
+
 def get_settings(run_node=None):
     settings = {
         "URL": URL,
         "OUTPUT_DIRECTORY": OUTPUT_DIRECTORY,
         "COLLECT_DIRECTORY": COLLECT_DIRECTORY,
         "INPUT_DIRECTORY": INPUT_DIRECTORY,
+        "HTTP_TRANSFER": False,
         "UPDATE_MENU_AT_START": UPDATE_MENU_AT_START,
         "DISPLAY_META_IN_READ_NODE": DISPLAY_META_IN_READ_NODE,
         "BACKGROUND_SUBMIT": False,

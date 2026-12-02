@@ -75,6 +75,10 @@ comfyui.setup()
    - `NUKE_COMFYUI_URL`: dirección del servidor; por defecto, `127.0.0.1:8188`.
    - `INPUT_DIRECTORY`: ruta local o compartida al directorio `input` de ComfyUI.
    - `OUTPUT_DIRECTORY`: ruta local o compartida al directorio `output` de ComfyUI.
+   - `COMFYUI_HTTP_TRANSFER_URLS`: lista de URLs separadas por comas que suben las entradas y descargan las salidas por los endpoints
+     `/upload/image` y `/view` de ComfyUI, sin carpetas compartidas. Para ellas se ignoran `INPUT_DIRECTORY` y `OUTPUT_DIRECTORY` y se usan
+     `input` y `output` dentro de `TRANSFER_DIRECTORY` (por defecto, `comfyui_transfer` junto al `.nk`); las demás URLs usan las carpetas
+     compartidas.
 
    También puedes editar `URL`, `INPUT_DIRECTORY` y `OUTPUT_DIRECTORY` en [settings.py](./settings.py).
 

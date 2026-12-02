@@ -13,6 +13,7 @@ from ..nuke_util.graph import get_upstream_nodes
 from ..nuke_util.pyside import QTimer
 from .common import execute_in_main_thread, show_message
 from .connection import GET, get_hostname_from_url
+from .http_transfer import download_outputs
 from .queue_manager import find_prompt_id, interrupt
 from .generation_outputs import (
     create_read,
@@ -383,6 +384,9 @@ class ComfyJob:
         self.cleanup()
         if self.cancelled:
             return
+
+        if self.settings.get("HTTP_TRANSFER") and not self.execution_error:
+            self.execution_error = download_outputs(self.prompt_id, self.settings)
 
         execute_in_main_thread(self.finish_on_main_thread)
 
