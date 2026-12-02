@@ -20,8 +20,6 @@ from ..settings import (
     URL,
 )
 from ..nuke_util.graph import get_upstream_nodes
-from ..nuke_util.paths import get_project_path
-from ..nuke_util.pyside import QtCore
 from ..nuke_util.python_util import read_json_file, write_json_file
 import threading
 from time import monotonic, sleep
@@ -350,14 +348,9 @@ def normalize_urls(url, protocol=True):
     return result
 
 
-def get_project_directory():
-    project_path = get_project_path()
-    if project_path:
-        return os.path.dirname(project_path)
-    return QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.DesktopLocation)
-
-
 def apply_transfer_mode(settings):
+    from .generation_outputs import get_project_directory
+
     url = normalize_urls(settings["URL"][:1])
     transfer = bool(url) and url[0] in normalize_urls(HTTP_TRANSFER_URLS)
     settings["HTTP_TRANSFER"] = transfer
