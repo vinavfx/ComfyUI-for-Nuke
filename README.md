@@ -79,6 +79,9 @@ comfyui.setup()
      `/upload/image` y `/view` de ComfyUI, sin carpetas compartidas. Para ellas se ignoran `INPUT_DIRECTORY` y `OUTPUT_DIRECTORY` y se usan
      `input` y `output` dentro de `TRANSFER_DIRECTORY` (por defecto, `comfyui_transfer` junto al `.nk`); las demás URLs usan las carpetas
      compartidas.
+   - `MODELS_DIRECTORY`: carpeta local de modelos. Antes de enviar un workflow a una URL de `COMFYUI_HTTP_TRANSFER_URLS`, se suben por
+     trozos reanudables los modelos del workflow que falten en ese servidor. El custom node `model_transfer` los guarda y registra en la
+     carpeta `MODELS_CACHE_DIRECTORY` del entorno del servidor; por defecto, la carpeta `models` de ComfyUI.
 
    También puedes editar `URL`, `INPUT_DIRECTORY` y `OUTPUT_DIRECTORY` en [settings.py](./settings.py).
 

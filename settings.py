@@ -6,6 +6,7 @@ COMFYUI2NUKE = os.path.dirname(__file__)
 COLLECT_DIRECTORY = os.getenv("COLLECT_DIRECTORY", "inferences")
 INPUT_DIRECTORY = os.getenv("INPUT_DIRECTORY", None)
 OUTPUT_DIRECTORY = os.getenv("OUTPUT_DIRECTORY", None)
+MODELS_DIRECTORY = os.getenv("MODELS_DIRECTORY", None)
 HTTP_TRANSFER_URLS = os.getenv("COMFYUI_HTTP_TRANSFER_URLS", "")
 TRANSFER_DIRECTORY = os.getenv("TRANSFER_DIRECTORY", "comfyui_transfer")
 

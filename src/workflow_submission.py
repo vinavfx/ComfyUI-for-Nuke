@@ -19,6 +19,7 @@ from .queue_manager import (
     show_queue,
 )
 from .nodes import prepare_workflow_data
+from .model_transfer import upload_models
 from .unified_workflow import extract_unified_data
 from .generation_outputs import (
     create_read,
@@ -232,6 +233,8 @@ class SubmissionJob(ComfyJob):
             data=data,
         )
         self.data = data
+        if settings.get("HTTP_TRANSFER"):
+            upload_models(data, settings)
         if not self.validate_prompt and output_path:
             register_temporary_inference(self.run_node, data, settings)
 
