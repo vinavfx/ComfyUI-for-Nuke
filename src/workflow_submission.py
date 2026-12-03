@@ -25,7 +25,7 @@ from .queue_manager import (
     show_queue,
 )
 from .nodes import prepare_workflow_data
-from .model_transfer import upload_models
+from .model_transfer import check_origin_models, upload_models
 from .unified_workflow import extract_unified_data
 from .generation_outputs import (
     create_read,
@@ -269,7 +269,8 @@ class SubmissionJob(ComfyJob):
             data=data,
         )
         self.data = data
-        if settings.get("HTTP_TRANSFER") and nuke.GUI:
+        upload = settings.get("HTTP_TRANSFER") and not self.validate_prompt
+        if upload and nuke.GUI:
             threading.Thread(
                 target=self.upload_then_send,
                 args=(output_path, nuke.thisGroup()),
@@ -277,10 +278,9 @@ class SubmissionJob(ComfyJob):
             ).start()
             return settings
 
-        if settings.get("HTTP_TRANSFER"):
-            if not upload_models(data, settings, self.report_upload):
-                self.close_progress()
-                return
+        if upload and not upload_models(data, settings, self.report_upload):
+            self.close_progress()
+            return
         return self.send_prompt(output_path)
 
     def send_prompt(self, output_path, group=None):
@@ -294,6 +294,13 @@ class SubmissionJob(ComfyJob):
 
         if self.validate_prompt:
             self.set_progress(0, "Validating workflow...")
+            if settings.get("HTTP_TRANSFER"):
+                origin_models, error = check_origin_models(data)
+                if error:
+                    self.close_progress()
+                    self.finish_with_error(error)
+                    return settings
+                body["origin_models"] = origin_models
             error = POST(
                 "comfyui_nuke/validate_prompt",
                 body,

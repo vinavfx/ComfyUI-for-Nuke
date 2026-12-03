@@ -3,7 +3,9 @@
 # OFFICE --------> Senior VFX Compositor, Software Developer
 # WEBSITE -------> https://vinavfx.com
 # -----------------------------------------------------------
+import json
 import os
+import struct
 import time
 
 import requests
@@ -61,6 +63,44 @@ def find_local_models(data, directory):
             model = {"folder": folder, "name": name, "size": os.path.getsize(path)}
             models.setdefault(os.path.realpath(path), model)
     return models
+
+
+def find_safetensors_error(path):
+    size = os.path.getsize(path)
+    try:
+        with open(path, "rb") as file:
+            header_size = struct.unpack("<Q", file.read(8))[0]
+            if header_size > size - 8:
+                return "Truncated safetensors header: {}".format(path)
+            header = json.loads(file.read(header_size))
+        data_size = max(
+            (
+                tensor["data_offsets"][1]
+                for name, tensor in header.items()
+                if name != "__metadata__"
+            ),
+            default=0,
+        )
+    except Exception as error:
+        return "Invalid safetensors file: {}\n{}".format(path, error)
+
+    if 8 + header_size + data_size != size:
+        return "Truncated safetensors file: {}".format(path)
+    return ""
+
+
+def check_origin_models(data):
+    if not MODELS_DIRECTORY or not os.path.isdir(MODELS_DIRECTORY):
+        return [], ""
+
+    models = find_local_models(data, MODELS_DIRECTORY)
+    for path in models:
+        if not path.lower().endswith(".safetensors"):
+            continue
+        error = find_safetensors_error(path)
+        if error:
+            return [], error
+    return sorted({model["name"] for model in models.values()}), ""
 
 
 def get_states(url, models):
