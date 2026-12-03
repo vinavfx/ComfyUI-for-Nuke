@@ -305,6 +305,7 @@ class SubmissionJob(ComfyJob):
                 "comfyui_nuke/validate_prompt",
                 body,
                 settings,
+                group,
             )
             self.close_progress()
             if error:
@@ -317,8 +318,7 @@ class SubmissionJob(ComfyJob):
         if not settings["BACKGROUND_SUBMIT"]:
             self.start_monitor()
 
-        post_options = {} if group is None else {"group": group}
-        error = POST("prompt", body, settings, **post_options)
+        error = POST("prompt", body, settings, group)
         if settings["BACKGROUND_SUBMIT"] and not error:
             self.close_progress()
             read = None
