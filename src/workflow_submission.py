@@ -5,12 +5,18 @@
 # -----------------------------------------------------------
 import copy
 import os
+import threading
 from time import time
 
 import nuke  # type: ignore
 
 from ..nuke_util.paths import get_project_name, get_user_home_path
-from .common import get_settings, show_message, update_images_and_mask_inputs
+from .common import (
+    execute_in_main_thread,
+    get_settings,
+    show_message,
+    update_images_and_mask_inputs,
+)
 from .comfy_job import ComfyJob
 from .connection import POST
 from .queue_manager import (
@@ -65,6 +71,7 @@ class SubmissionJob(ComfyJob):
         self.result_callback = result_callback
         self.last_error = last_error
         self.validate_prompt = validate_prompt
+        self.upload_reported = None
 
     def notify_submission_result(self, read=None, run_node=None, error=None):
         if not self.result_callback:
@@ -123,6 +130,38 @@ class SubmissionJob(ComfyJob):
             error += traceback_line + "\n"
         return error
 
+    def report_upload(self, name, progress):
+        if self.cancel_requested.is_set():
+            return False
+        reported = (name, progress)
+        if reported != self.upload_reported:
+            self.upload_reported = reported
+            message = "Uploading model to ComfyUI: " + name
+            self.set_progress(progress, message, include_ip=False)
+        return True
+
+    def fail_submission(self, error):
+        message = str(error) or type(error).__name__
+        self.set_external_error(message)
+        if not self.monitor_thread:
+            self.finish_with_error(message)
+
+    def upload_then_send(self, output_path, group):
+        try:
+            uploaded = upload_models(self.data, self.settings, self.report_upload)
+        except Exception as error:
+            execute_in_main_thread(self.fail_submission, (error,))
+            return
+        if uploaded:
+            execute_in_main_thread(self.send_after_upload, (output_path, group))
+
+    def send_after_upload(self, output_path, group):
+        try:
+            with group:
+                self.send_prompt(output_path, self.run_node.parent())
+        except Exception as error:
+            self.fail_submission(error)
+
     def finish_succeeded(self, read):
         self.notify_submission_result(read, self.run_node)
 
@@ -135,10 +174,7 @@ class SubmissionJob(ComfyJob):
         try:
             return self.submit_workflow()
         except Exception as error:
-            message = str(error) or type(error).__name__
-            self.set_external_error(message)
-            if not self.monitor_thread:
-                self.finish_with_error(message)
+            self.fail_submission(error)
             return None
 
     def submit_workflow(self):
@@ -233,8 +269,23 @@ class SubmissionJob(ComfyJob):
             data=data,
         )
         self.data = data
+        if settings.get("HTTP_TRANSFER") and nuke.GUI:
+            threading.Thread(
+                target=self.upload_then_send,
+                args=(output_path, nuke.thisGroup()),
+                daemon=True,
+            ).start()
+            return settings
+
         if settings.get("HTTP_TRANSFER"):
-            upload_models(data, settings)
+            if not upload_models(data, settings, self.report_upload):
+                self.close_progress()
+                return
+        return self.send_prompt(output_path)
+
+    def send_prompt(self, output_path, group=None):
+        settings = self.settings
+        data = self.data
         if not self.validate_prompt and output_path:
             register_temporary_inference(self.run_node, data, settings)
 
@@ -247,6 +298,7 @@ class SubmissionJob(ComfyJob):
                 "comfyui_nuke/validate_prompt",
                 body,
                 settings,
+                group,
             )
             self.close_progress()
             if error:
@@ -259,7 +311,7 @@ class SubmissionJob(ComfyJob):
         if not settings["BACKGROUND_SUBMIT"]:
             self.start_monitor()
 
-        error = POST("prompt", body, settings)
+        error = POST("prompt", body, settings, group)
         if settings["BACKGROUND_SUBMIT"] and not error:
             self.close_progress()
             read = None

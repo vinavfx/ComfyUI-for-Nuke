@@ -37,7 +37,7 @@ def GET(endpoint, settings, warning=True, timeout=30):
             show_message(f"Error connecting to ComfyUI server {settings['URL']}!")
 
 
-def POST(endpoint, data, settings):
+def POST(endpoint, data, settings, group=None):
     url = "{}/{}".format(settings["URL"][0], endpoint)
 
     bytes_data = json.dumps(data).encode("utf-8")
@@ -63,9 +63,11 @@ def POST(endpoint, data, settings):
 
             errors = "ERROR: {}\n\n".format(error["error"]["message"].upper())
             node_errors = error["node_errors"] if error["node_errors"] else {}
+            if group is None:
+                group = nuke.thisNode().parent()
 
             for name, value in node_errors.items():
-                node = nuke.thisNode().parent().node(name)
+                node = group.node(name)
                 if node:
                     node.setSelected(True)
 

@@ -9,10 +9,12 @@ import time
 import requests
 
 from ..settings import MODELS_DIRECTORY
-from .http_transfer import REQUEST_TIMEOUT, task_report
+from .http_transfer import REQUEST_TIMEOUT
 
 UPLOAD_CHUNK_SIZE = 64 * 1024 * 1024
 BUSY_POLL_SECONDS = 3
+STREAM_SIZE = 1024 * 1024
+CANCEL_POLL_SECONDS = 0.1
 MODEL_EXTENSIONS = (
     ".safetensors",
     ".sft",
@@ -26,6 +28,10 @@ MODEL_EXTENSIONS = (
 )
 
 
+class UploadCancelled(Exception):
+    pass
+
+
 def collect_strings(value, strings):
     if isinstance(value, str):
         strings.add(value)
@@ -37,7 +43,7 @@ def collect_strings(value, strings):
             collect_strings(item, strings)
 
 
-def find_local_models(data):
+def find_local_models(data, directory):
     strings = set()
     collect_strings(data, strings)
     names = sorted(
@@ -47,9 +53,9 @@ def find_local_models(data):
     )
 
     models = {}
-    for folder in sorted(os.listdir(MODELS_DIRECTORY)):
+    for folder in sorted(os.listdir(directory)):
         for name in names:
-            path = os.path.join(MODELS_DIRECTORY, folder, name)
+            path = os.path.join(directory, folder, name)
             if not os.path.isfile(path) or not os.path.getsize(path):
                 continue
             model = {"folder": folder, "name": name, "size": os.path.getsize(path)}
@@ -69,12 +75,25 @@ def get_states(url, models):
     return response.json()["models"]
 
 
-def upload_chunk(url, file, model, offset):
+def read_chunk(file, model, offset, report):
+    remaining = UPLOAD_CHUNK_SIZE
+    while remaining > 0:
+        if not report(model["name"], int(offset * 100 / model["size"])):
+            raise UploadCancelled()
+        data = file.read(min(STREAM_SIZE, remaining))
+        if not data:
+            return
+        remaining -= len(data)
+        offset += len(data)
+        yield data
+
+
+def upload_chunk(url, file, model, offset, report):
     file.seek(offset)
     response = requests.post(
         url + "/upload",
         params=dict(model, offset=offset),
-        data=file.read(UPLOAD_CHUNK_SIZE),
+        data=read_chunk(file, model, offset, report),
         timeout=REQUEST_TIMEOUT,
     )
     if response.status_code != 409:
@@ -82,35 +101,43 @@ def upload_chunk(url, file, model, offset):
     return response.json()
 
 
+def wait_while_busy(url, model, offset, report):
+    deadline = time.time() + BUSY_POLL_SECONDS
+    while time.time() < deadline:
+        if not report(model["name"], int(offset * 100 / model["size"])):
+            raise UploadCancelled()
+        time.sleep(CANCEL_POLL_SECONDS)
+    states = get_states(url, [model])
+    if not states:
+        raise RuntimeError("Model transfer is unavailable")
+    return states[0]
+
+
 def upload_model(url, path, model, state, report):
     with open(path, "rb") as file:
         while not state["complete"]:
             if state["busy"]:
-                time.sleep(BUSY_POLL_SECONDS)
-                state = get_states(url, [model])[0]
+                state = wait_while_busy(url, model, state["offset"], report)
             else:
-                state = upload_chunk(url, file, model, state["offset"])
-            progress = int(state["offset"] * 100 / model["size"])
-            if not report(model["name"], progress):
-                raise RuntimeError("Model upload cancelled")
+                state = upload_chunk(url, file, model, state["offset"], report)
 
 
-def upload_models(data, settings):
+def upload_models(data, settings, report):
     if not MODELS_DIRECTORY or not os.path.isdir(MODELS_DIRECTORY):
-        return
+        return True
 
-    models = find_local_models(data)
+    models = find_local_models(data, MODELS_DIRECTORY)
     if not models:
-        return
+        return True
 
     url = "{}/comfyui_nuke/models".format(settings["URL"][0])
     states = get_states(url, list(models.values()))
     if states is None:
-        return
+        return True
 
-    report = None
-    for (path, model), state in zip(models.items(), states):
-        if state["complete"]:
-            continue
-        report = report or task_report("Uploading model to ComfyUI")
-        upload_model(url, path, model, state, report)
+    try:
+        for (path, model), state in zip(models.items(), states):
+            upload_model(url, path, model, state, report)
+    except UploadCancelled:
+        return False
+    return True
