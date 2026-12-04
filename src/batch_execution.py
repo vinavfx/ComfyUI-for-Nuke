@@ -23,7 +23,7 @@ from .queue_manager import scan_urls, job_running_message, blocked_urls
 
 def get_run(run):
     if run.knob("comfyui_gizmo"):
-        return nuke.toNode(run.fullName() + ".Run")
+        return run.node("Run")
 
     return run
 
