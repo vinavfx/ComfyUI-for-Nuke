@@ -140,7 +140,11 @@ def prepare_workflow_data(run_node, settings, input_links=None):
 
 def get_frame_range(data):
     #  Of all the read nodes, it gets the longest range.
-    ranges = [n.get("frame_range") for n in data.values() if n.get("frame_range")]
+    ranges = [
+        n.get("frame_range")
+        for n in data.values()
+        if n.get("frame_range") and not n.get("subframes")
+    ]
     if not ranges:
         return [1, 1]
     return max(ranges, key=lambda r: r[1] - r[0])
@@ -223,6 +227,8 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
         },
         "class_type": "ReadImage",
     }
+    if node.knob("subframes") and node["subframes"].value():
+        load_image_data["subframes"] = True
 
     if (
         current_state.get("connected_nodes") == prev_state.get("connected_nodes")
