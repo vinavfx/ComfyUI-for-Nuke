@@ -24,6 +24,7 @@ from .generation_outputs import (
 
 class ComfyJob:
     states = {}
+    outputs = {}
 
     def __init__(
         self,
@@ -37,6 +38,7 @@ class ComfyJob:
         self.client_id = client_id
         self.prompt_id = prompt_id
         self.data = None
+        self.node_outputs = {}
         self.progress_title = "Inferencing"
         self.progress_value = 0
         self.progress_message = ""
@@ -95,6 +97,18 @@ class ComfyJob:
                 ComfyJob.show_text_update(node_name, data)
             elif "PreviewImage" in node_name:
                 ComfyJob.preview_image_update(node_name, data, settings)
+
+    def collect_outputs(self, output):
+        for item in output.get("nuke_data", []):
+            self.node_outputs[item["key"]] = json.loads(item["value"])
+
+    def collect_history_outputs(self):
+        endpoint = "history/{}".format(self.prompt_id)
+        history = GET(endpoint, self.settings, warning=False) or {}
+        outputs = history.get(self.prompt_id, {}).get("outputs", {})
+        for output in outputs.values():
+            self.collect_outputs(output)
+        return outputs
 
     @staticmethod
     def show_text_update(node_name, data):
@@ -261,6 +275,7 @@ class ComfyJob:
             self.settings["inference_time"] = time()
         elif message_type == "executed":
             node_name = message_data.get("node")
+            self.collect_outputs(message_data.get("output") or {})
             execute_in_main_thread(
                 self.update_node,
                 args=(node_name, message_data, self.run_node, self.settings),
@@ -356,9 +371,7 @@ class ComfyJob:
             self.finished.set()
 
     def apply_history_outputs(self):
-        endpoint = "history/{}".format(self.prompt_id)
-        history = GET(endpoint, self.settings, warning=False) or {}
-        outputs = history.get(self.prompt_id, {}).get("outputs", {})
+        outputs = self.collect_history_outputs()
         for node_name, output in outputs.items():
             execute_in_main_thread(
                 self.update_node,
@@ -455,6 +468,7 @@ class ComfyJob:
             self.remove_all_error_style(self.run_node)
             node_name = self.run_node.fullName()
             self.states[node_name] = copy.deepcopy(self.data)
+            ComfyJob.outputs[node_name] = self.node_outputs
 
         if error:
             self.finish_with_error(error)

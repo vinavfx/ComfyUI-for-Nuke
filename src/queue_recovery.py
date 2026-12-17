@@ -90,6 +90,8 @@ class RecoveryJob(ComfyJob):
         if not read:
             return
 
+        if not self.node_outputs:
+            self.collect_history_outputs()
         inference_end(read, self.run_node)
 
     def start(self):

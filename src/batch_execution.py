@@ -9,6 +9,7 @@ import copy
 import nuke  # type: ignore
 from ..nuke_util.selection import get_selected_nodes
 from .workflow_submission import submit
+from .comfy_job import ComfyJob
 from .nodes import get_external_input
 from .common import (
     get_settings,
@@ -78,6 +79,7 @@ def inference_end(read, run_node, *, iteration=0, node_iteration=0):
     context["read"] = read
     context["iter"] = iteration
     context["node_iter"] = node_iteration
+    context["outputs"] = ComfyJob.outputs.get(run_node.fullName(), {})
     with gizmo:
         exec(callback.value(), context)
 
