@@ -86,12 +86,15 @@ class RecoveryJob(ComfyJob):
     def cleanup(self):
         active_recoveries.discard(self.recovery_key)
 
+    def finish(self):
+        if not self.node_outputs:
+            self.collect_history_outputs()
+        super().finish()
+
     def finish_succeeded(self, read):
         if not read:
             return
 
-        if not self.node_outputs:
-            self.collect_history_outputs()
         inference_end(read, self.run_node)
 
     def start(self):
