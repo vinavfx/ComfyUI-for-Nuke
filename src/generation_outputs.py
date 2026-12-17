@@ -25,6 +25,11 @@ from .common import (
 )
 from .update_menu import normalize_nodename
 
+ARRANGED_POSITION_KNOB = "comfyui_arranged_position"
+DETACH_DISTANCE = 300
+MAIN_READ_DETACH_DISTANCE = 200
+DETACHED = "detached"
+
 
 def prepare_output_path(run_node, settings, update=True, data=None):
     output_node = get_input(run_node, 0)
@@ -638,6 +643,12 @@ def create_read(run_node, data, settings, filename, already_exists=False):
         return
 
     [n.setSelected(False) for n in nuke.selectedNodes()]
+
+    main_node = get_gizmo_group(run_node)
+    if not main_node:
+        main_node = run_node
+
+    detach_far_main_read(main_node)
     if not already_exists:
         backup_previous_generation(run_node)
 
@@ -646,10 +657,6 @@ def create_read(run_node, data, settings, filename, already_exists=False):
         meta = list(settings.get("custom_metadata", {}).items())
         meta.extend(extract_meta(data, settings))
 
-    main_node = get_gizmo_group(run_node)
-    if not main_node:
-        main_node = run_node
-
     main_node.parent().begin()
 
     fullname = "{}Read".format(main_node.fullName())
@@ -657,14 +664,6 @@ def create_read(run_node, data, settings, filename, already_exists=False):
     ext = filename.split(".")[-1].split(" ")[0].lower()
 
     read = nuke.toNode(fullname)
-    if read:
-        dx = read.xpos() - main_node.xpos()
-        dy = read.ypos() - main_node.ypos()
-        dist = math.sqrt(dx**2 + dy**2)
-
-        if dist > 200:
-            read.setName(read.name() + "_orphan")
-            read = None
 
     if ext in ["jpg", "exr", "tiff", "png"]:
         if not read:
@@ -825,22 +824,73 @@ def get_related_reads(main_node):
     return backup_reads + restore_reads
 
 
-def arrange_related_reads(main_node):
-    reads = get_related_reads(main_node)
-    if not reads:
+def detach_far_main_read(main_node):
+    read = nuke.toNode(main_node.fullName() + "Read")
+    if not read:
         return
 
+    dx = read.xpos() - main_node.xpos()
+    dy = read.ypos() - main_node.ypos()
+    if math.hypot(dx, dy) <= MAIN_READ_DETACH_DISTANCE:
+        return
+
+    read.setName(normalize_nodename(f"{main_node.name()}Backup"))
+    read.knob("tile_color").setValue(0)
+    mark_arranged_position(read)
+    read.knob(ARRANGED_POSITION_KNOB).setValue(DETACHED)
+
+
+def is_near(read, position):
+    x, y = position
+    return math.hypot(read.xpos() - x, read.ypos() - y) <= DETACH_DISTANCE
+
+
+def stays_in_grid(read, slots):
+    knob = read.knob(ARRANGED_POSITION_KNOB)
+    if not knob or not knob.value():
+        return True
+    if any(is_near(read, slot) for slot in slots):
+        return True
+    if knob.value() == DETACHED:
+        return False
+
+    x, y = (int(value) for value in knob.value().split(","))
+    return is_near(read, (x, y))
+
+
+def mark_arranged_position(read):
+    knob = read.knob(ARRANGED_POSITION_KNOB)
+    if not knob:
+        knob = nuke.String_Knob(ARRANGED_POSITION_KNOB)
+        knob.setFlag(nuke.INVISIBLE)
+        read.addKnob(knob)
+    knob.setValue(f"{read.xpos()},{read.ypos()}")
+
+
+def arrange_related_reads(main_node):
+    candidates = get_related_reads(main_node)
+    if not candidates:
+        return
+
+    tallest = max(candidates, key=lambda n: n.screenHeight())
+    offset_y = 20 + tallest.screenHeight()
+    slots = get_grid_slots(main_node, len(candidates), offset_y)
+    reads = [n for n in candidates if stays_in_grid(n, slots)]
+
+    for read, (x, y) in zip(reads, slots):
+        read.setXYpos(x, y)
+        mark_arranged_position(read)
+
+
+def get_grid_slots(main_node, count, offset_y):
     xpos = main_node.xpos() + 150
     ypos = main_node.ypos() + 35
-
     offset_x = 100
-    offset_y = 20 + max(reads, key=lambda n: n.screenHeight()).screenHeight()
     per_row = 10
-
-    for i, n in enumerate(reads):
-        col = i % per_row
-        row = i // per_row
-        n.setXYpos(xpos + col * offset_x, ypos + row * offset_y)
+    return [
+        (xpos + i % per_row * offset_x, ypos + i // per_row * offset_y)
+        for i in range(count)
+    ]
 
 
 def restore_run_generations():
