@@ -313,7 +313,8 @@ class SubmissionJob(ComfyJob):
                 self.notify_submission_result(run_node=self.run_node)
             return settings
 
-        self.set_progress(0, "Waiting in Queue ...")
+        node_name = self.progress_node_name(self.run_node)
+        self.set_progress(0, "Waiting in Queue - {} ...".format(node_name))
         if not settings["BACKGROUND_SUBMIT"]:
             self.start_monitor()
 
