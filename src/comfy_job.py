@@ -37,7 +37,9 @@ class ComfyJob:
         self.client_id = client_id
         self.prompt_id = prompt_id
         self.data = None
-        self.progress_title = "Inferencing"
+        self.progress_title = "Inferencing - {}".format(
+            self.progress_node_name(run_node)
+        )
         self.progress_value = 0
         self.progress_message = ""
         self.progress_lock = threading.Lock()
@@ -61,6 +63,13 @@ class ComfyJob:
         self.websocket = None
         self.websocket_thread = None
         self.monitor_thread = None
+
+    @staticmethod
+    def progress_node_name(run_node):
+        gizmo = run_node.parent()
+        if gizmo and gizmo.knob("comfyui_gizmo"):
+            return gizmo.fullName()
+        return run_node.fullName()
 
     @staticmethod
     def error_node_style(node_name, enable, message="", run_node=None):
