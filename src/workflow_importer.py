@@ -9,7 +9,7 @@ from contextvars import ContextVar
 
 import nuke  # type: ignore
 
-from ..nuke_util.arrange_nodes import arrange_candidates
+from ..nuke_util.arrange.arrange_nodes import arrange_candidates
 from ..nuke_util.colors import set_tile_color_hex
 from ..nuke_util.python_util import read_json_file
 from ..settings import COMFYUI2NUKE
