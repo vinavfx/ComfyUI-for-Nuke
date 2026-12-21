@@ -10,6 +10,7 @@ import nuke  # type: ignore
 import requests
 
 from .connection import GET
+from .mesh_outputs import MESH_FILES, mesh_format
 
 TRANSFER_WORKERS = 8
 REQUEST_TIMEOUT = 300
@@ -96,13 +97,14 @@ def get_history_files(prompt_id, settings):
 
 def get_mesh_files(settings):
     filepath = settings.get("output_filepath", "").strip().strip('"')
-    if settings.get("output_format", "").lower() != "obj" or not filepath:
+    output_format = mesh_format(settings)
+    if not output_format or not filepath:
         return []
     filepath = os.path.expanduser(filepath).replace("\\", "/")
     if os.path.isabs(filepath):
         return []
     subfolder, name = os.path.split(os.path.splitext(filepath)[0])
-    return [(subfolder, name + extension) for extension in (".obj", ".mtl", ".png")]
+    return [(subfolder, name + extension) for extension in MESH_FILES[output_format]]
 
 
 def download_outputs(prompt_id, settings, report):

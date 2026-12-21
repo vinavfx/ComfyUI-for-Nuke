@@ -11,6 +11,7 @@ from ..nuke_util.selection import get_selected_nodes
 from .workflow_submission import submit
 from .comfy_job import ComfyJob
 from .nodes import get_external_input
+from .mesh_outputs import is_read
 from .common import (
     get_settings,
     override_settings,
@@ -155,7 +156,7 @@ def missing_dependency_outputs(gizmos):
         if node is None or node.fullName() in visited:
             return
         visited.add(node.fullName())
-        if node.Class() in ("Read", "ReadGeo", "ReadGeo2"):
+        if is_read(node):
             return
         if node.knob("comfyui_gizmo") is not None:
             missing.append(node.fullName())

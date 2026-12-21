@@ -24,6 +24,14 @@ from .common import (
     encode_compressed_json,
 )
 from .update_menu import normalize_nodename
+from .mesh_outputs import (
+    create_geometry_read,
+    is_geometry_read,
+    is_read,
+    mesh_extension,
+    mesh_format,
+    set_glb_timing,
+)
 
 ARRANGED_POSITION_KNOB = "comfyui_arranged_position"
 DETACH_DISTANCE = 300
@@ -99,7 +107,7 @@ def prepare_output_path(run_node, settings, update=True, data=None):
 def use_transfer_output(data, node_name, knob_name, settings):
     if not settings.get("HTTP_TRANSFER") or node_name not in (data or {}):
         return
-    if settings["output_format"].lower() == "obj":
+    if mesh_format(settings):
         return
     filepath = settings["output_filepath"].strip().strip('"').replace("\\", "/")
     settings["fallback_to_output"] = True
@@ -112,7 +120,7 @@ def use_transfer_output(data, node_name, knob_name, settings):
 
 
 def is_relative_mesh_path(filepath, settings):
-    if settings.get("output_format", "").lower() != "obj":
+    if not mesh_format(settings):
         return False
     filepath = os.path.expanduser(filepath.strip().strip('"'))
     return bool(filepath) and not os.path.isabs(filepath)
@@ -270,13 +278,13 @@ def get_inference_pattern(settings, fallback=False):
     filepath = settings.get("output_filepath")
     if filepath:
         filepath = os.path.expanduser(filepath.strip().strip('"'))
-        if extension.lower() == "obj":
+        if mesh_format(settings):
             if not os.path.isabs(filepath):
                 filepath = os.path.join(settings.get("OUTPUT_DIRECTORY", ""), filepath)
             stem, suffix = os.path.splitext(filepath)
-            if suffix.lower() == ".obj":
+            if suffix.lower() == "." + extension.lower():
                 return os.path.abspath(filepath)
-            return os.path.abspath(stem + ".obj")
+            return os.path.abspath(stem + "." + extension.lower())
         filepath = os.path.abspath(filepath)
         stem, suffix = os.path.splitext(filepath)
         if suffix.lower() not in (".png", ".exr"):
@@ -376,7 +384,7 @@ def find_inference_file(settings):
     pattern = get_inference_pattern(settings)
     if not pattern:
         return
-    if settings.get("output_format", "").lower() == "obj":
+    if mesh_format(settings):
         collected = get_collected_pattern(pattern, settings)
         if os.path.isfile(collected):
             return collected
@@ -457,7 +465,7 @@ def get_output_frame_range(data, settings):
 def register_temporary_inference(run_node, data, settings):
     first_frame, last_frame = get_output_frame_range(data, settings)
     filename = get_inference_pattern(settings)
-    if settings.get("output_format", "").lower() != "obj":
+    if not mesh_format(settings):
         filename = "{} {}-{}".format(filename, first_frame, last_frame)
     settings["temporary_inference_filename"] = filename
     meta = list(settings.get("custom_metadata", {}).items())
@@ -480,7 +488,7 @@ def create_empty_read(run_node, data, settings):
 
     if not read:
         return
-    if settings.get("output_format", "").lower() == "obj":
+    if mesh_format(settings):
         return read
 
     first_frame, last_frame = get_output_frame_range(data, settings)
@@ -680,12 +688,14 @@ def create_read(run_node, data, settings, filename, already_exists=False):
 
         set_raw_mode_for_format(read)
 
-    elif ext in ["obj"]:
+    elif mesh_extension(filename):
         if not read:
-            read = nuke.createNode("ReadGeo", inpanel=False)
+            read = create_geometry_read(ext)
 
         read.knob("file").setValue(filename)
         read.setInput(0, None)
+        if ext == "glb":
+            set_glb_timing(read, get_frame_range(data)[0] if data else None)
 
     else:
         return
@@ -744,7 +754,7 @@ def backup_previous_generation(run_node=None):
     if not read:
         return
 
-    is_geo = read.Class() == "ReadGeo"
+    is_geo = is_geometry_read(read)
 
     if is_geo:
         filename = read.knob("file").value()
@@ -756,8 +766,11 @@ def backup_previous_generation(run_node=None):
         )
 
     if is_geo:
-        new_read = nuke.createNode("ReadGeo", inpanel=False)
+        new_read = create_geometry_read(mesh_extension(filename), read.Class())
         new_read.knob("file").setValue(filename)
+        for name in ("first_frame", "fps"):
+            if read.knob(name) is not None:
+                new_read[name].setValue(read[name].value())
     else:
         new_read = nuke.createNode("Read", inpanel=False)
         new_read.knob("file").fromUserText(filename)
@@ -803,7 +816,7 @@ def get_related_reads(main_node):
     restore_reads = []
 
     for n in nuke.allNodes():
-        if not n.Class() in ("Read", "ReadGeo"):
+        if not is_read(n):
             continue
 
         if not filename_matching(n["file"].value(), filenames):
