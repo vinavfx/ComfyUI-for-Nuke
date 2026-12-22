@@ -3,6 +3,7 @@ import json
 import textwrap
 import threading
 import traceback
+import weakref
 from time import time
 
 import nuke  # type: ignore
@@ -25,6 +26,7 @@ from .generation_outputs import (
 class ComfyJob:
     states = {}
     outputs = {}
+    jobs = weakref.WeakSet()
 
     def __init__(
         self,
@@ -63,6 +65,15 @@ class ComfyJob:
         self.websocket = None
         self.websocket_thread = None
         self.monitor_thread = None
+        self.run_name = run_node.fullName()
+        self.jobs.add(self)
+
+    @classmethod
+    def cancel_run(cls, run_name):
+        for job in list(cls.jobs):
+            if job.run_name == run_name:
+                job.cancel_requested.set()
+                job.close_progress()
 
     @staticmethod
     def error_node_style(node_name, enable, message="", run_node=None):
