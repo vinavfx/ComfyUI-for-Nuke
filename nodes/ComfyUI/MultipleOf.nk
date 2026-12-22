@@ -4,7 +4,6 @@ push $cut_paste_input
 Group {
  name MultipleOf
  tile_color 0xa57aaaff
- selected true
  xpos -540
  ypos 538
  addUserKnob {20 controls l Controls}

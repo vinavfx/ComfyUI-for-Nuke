@@ -4,7 +4,6 @@ push $cut_paste_input
 Switch {
  name SwitchAny
  tile_color 0x7f7f7fff
- selected true
  xpos 327
  ypos 120
  addUserKnob {20 User +INVISIBLE}

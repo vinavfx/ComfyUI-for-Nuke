@@ -5,7 +5,6 @@ Group {
  name Run
  tile_color 0x609e38ff
  note_font "Bitstream Vera Sans"
- selected true
  xpos -40
  ypos -369
  addUserKnob {20 controls l Controls}

@@ -4,7 +4,6 @@ push $cut_paste_input
 Group {
  name MetaGizmo
  tile_color 0x786d8fff
- selected true
  addUserKnob {20 controls l Controls}
  addUserKnob {26 comfyui_meta_gizmo +INVISIBLE T MetaGizmo}
  addUserKnob {22 run l Run T "from nukepath.comfyui2nuke.nodes.ComfyUI import MetaGizmo\nMetaGizmo.run()" +STARTLINE}

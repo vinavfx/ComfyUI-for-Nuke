@@ -4,7 +4,6 @@ push $cut_paste_input
 Group {
  name ComfyUIGizmo
  tile_color 0xa2b275ff
- selected true
  xpos 28
  ypos -48
  addUserKnob {20 controls l Controls}
@@ -50,7 +49,6 @@ Group {
   }
   Output {
    name Output1
-   selected true
   }
  end_group
  Group {
