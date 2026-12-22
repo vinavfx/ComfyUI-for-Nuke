@@ -21,6 +21,7 @@ from .common import (
     decode_compressed_json,
     encode_compressed_json,
 )
+from .gizmo_input_cache import belongs_to_gizmo, describe_input
 from .http_transfer import upload_directory
 
 states = {}
@@ -150,7 +151,7 @@ def get_frame_range(data):
     return max(ranges, key=lambda r: r[1] - r[0])
 
 
-def compute_input_fingerprint(node):
+def compute_input_fingerprint(node, include_names=True):
     connected_nodes = get_upstream_nodes(node, continue_at_up_level=True)
     connected_nodes = [n for n in connected_nodes if not n.Class() == "Dot"]
     connected_nodes.append(node)
@@ -184,7 +185,7 @@ def compute_input_fingerprint(node):
     ]
 
     state += ",".join([str(i) for i in attrs])
-    knobs_analyze = ["disable", "name"]
+    knobs_analyze = ["disable", "name"] if include_names else ["disable"]
 
     for n in connected_nodes:
         knobs_state = ""
@@ -212,10 +213,16 @@ def compute_input_fingerprint(node):
 
 
 def prepare_rendered_image_input(node, settings, rendered_nodes):
-    state = compute_input_fingerprint(node)
+    if belongs_to_gizmo(node):
+        state = compute_input_fingerprint(node, include_names=False)
+        state = get_name_code(state + repr(describe_input(node)))
+        cache_key = state
+    else:
+        state = compute_input_fingerprint(node)
+        cache_key = node.fullName()
 
     current_state = {"connected_nodes": state.strip(), "state_id": 0}
-    prev_state = states.get(node.fullName(), {})
+    prev_state = states.get(cache_key, {})
 
     frame_range = [node.firstFrame(), node.lastFrame()]
     load_image_data = {
@@ -254,7 +261,7 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
         "{}{}{}{}{}".format(
             os.path.basename(get_user_home_path()),
             get_project_name(),
-            node.fullName(),
+            cache_key,
             frame_range[0],
             frame_range[1],
         )
@@ -321,7 +328,7 @@ def prepare_rendered_image_input(node, settings, rendered_nodes):
     current_state["format"] = "exr"
     current_state["state_id"] = state_id
 
-    states[node.fullName()] = current_state
+    states[cache_key] = current_state
     rendered_nodes.add(node)
 
     load_image_data["inputs"]["filepath"] = filepath
