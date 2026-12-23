@@ -86,6 +86,10 @@ class SubmissionJob(ComfyJob):
             self.result_callback(read)
 
     def show_error(self, message):
+        if self.settings.get("SILENT_ERRORS"):
+            print(message)
+            return
+
         if self.last_error is None:
             show_message(message)
             return
