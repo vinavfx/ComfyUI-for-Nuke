@@ -22,6 +22,12 @@ from .common import (
 from . import queue_manager
 from .queue_manager import scan_urls, job_running_message, blocked_urls
 
+run_handlers = {}
+
+
+def add_run_handler(node_class, callback):
+    run_handlers[node_class] = callback
+
 
 def get_run(run):
     if run.knob("comfyui_gizmo"):
@@ -94,15 +100,13 @@ def dependency_input_indices(node):
     if node.Class() != "Group" or node.knob("comfyui_gizmo") is not None:
         return range(node.inputs())
 
-    return sorted(
-        {
-            int(input_node["number"].value())
-            for child in node.nodes()
-            for index in range(child.inputs())
-            if (input_node := child.input(index)) is not None
-            and input_node.Class() == "Input"
-        }
-    )
+    return sorted({
+        int(input_node["number"].value())
+        for child in node.nodes()
+        for index in range(child.inputs())
+        if (input_node := child.input(index)) is not None
+        and input_node.Class() == "Input"
+    })
 
 
 def dependency_gizmos(gizmo):
@@ -450,7 +454,7 @@ def prepare_multiversions(node):
 
 def execute_runs(settings=None, distribute_load=False):
     runs = []
-    has_meta = False
+    handled = False
 
     for n in nuke.selectedNodes():
         if not n.knob("run"):
@@ -460,7 +464,13 @@ def execute_runs(settings=None, distribute_load=False):
             from ..nodes.ComfyUI import MetaGizmo
 
             MetaGizmo.run(n, settings=settings)
-            has_meta = True
+            handled = True
+            continue
+
+        handler = run_handlers.get(n.Class())
+        if handler:
+            handler(n)
+            handled = True
             continue
 
         if n in runs:
@@ -469,7 +479,7 @@ def execute_runs(settings=None, distribute_load=False):
         runs.extend(prepare_multiversions(n))
 
     if not runs:
-        if not has_meta:
+        if not handled:
             nuke.message("Select at least 1 Run node!")
         return
 

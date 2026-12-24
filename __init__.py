@@ -26,6 +26,7 @@ from .settings import UPDATE_MENU_AT_START, COMFYUI2NUKE
 media_import = media_import_module
 add_inference_start = workflow_submission.add_inference_start
 remove_inference_start = workflow_submission.remove_inference_start
+add_run_handler = batch_execution.add_run_handler
 nuke.addOnCreate(generation_outputs.reset_copied_register)
 
 
