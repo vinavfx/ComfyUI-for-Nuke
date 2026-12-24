@@ -409,7 +409,7 @@ def get_node_data(node):
     except ValueError:
         return {}
 
-    if not data_knob:
+    if not data_knob or not isinstance(data_knob.value(), str):
         return {}
 
     data = decode_compressed_json(data_knob.value())
